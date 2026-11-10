@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { normalize } from '../public/events.js';
 import * as workout from '../public/workout.js';
+import * as rest from '../public/rest.js';
 
 // Run the actual page handlers with disposable storage and a minimal DOM.
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -19,15 +20,16 @@ function harness(rows = {}) {
     del: async (store, id) => stores[store].delete(id),
     batch: async changes => { for (const change of changes) { if (change.value) await local.put(change.store, change.value); else await local.del(change.store, change.id); } },
   };
-  let invalid = null, confirmed = false;
-  const document = { getElementById: node, querySelector: () => invalid, addEventListener: (type, handler) => { handlers[type] = handler; } };
-  const source = script.slice(0, script.indexOf('init().catch')) + `globalThis.ui={reload,chooseDraft,persistDraft,resumeWorkout,renderHistory,showModal,exerciseChoices,state:()=>({active,drafts})};})();`;
-  const context = vm.createContext({ ...workout, enableExerciseReordering() {}, local, normalize, document, crypto, structuredClone, console,
-    setTimeout: () => 1, clearTimeout() {}, confirm: message => { confirmations.push(message); return confirmed; },
+  let invalid = null, confirmed = false, overlays = [];
+  const document = { getElementById: node, querySelector: () => invalid, querySelectorAll: () => overlays, addEventListener: (type, handler) => { handlers[type] = handler; } };
+  const source = script.slice(0, script.indexOf('init().catch')) + `globalThis.ui={reload,chooseDraft,persistDraft,resumeWorkout,renderHistory,showModal,exerciseChoices,updateRestTimers,state:()=>({active,drafts})};})();`;
+  const context = vm.createContext({ ...workout, ...rest, enableExerciseReordering() {}, local, normalize, document, crypto, structuredClone, console,
+    setInterval: () => 1, setTimeout: () => 1, clearTimeout() {}, confirm: message => { confirmations.push(message); return confirmed; },
   });
   vm.runInContext(source, context);
   return { ui: context.ui, local, stores, confirmations,
     confirm(value) { confirmed = value; },
+    overlays(value) { overlays = value; },
     click: async dataset => handlers.click({ target: { matches: () => false, closest: () => ({ dataset }) } }),
     async input(raw, key) {
       const attrs = new Map();
@@ -108,4 +110,53 @@ test('finishing warns about unfinished sets and stores exercise snapshots after 
   await h.local.del('exercises', 'bike');
   await h.ui.reload();
   assert.match(h.ui.renderHistory(), /Cycling \(Indoor\)/);
+});
+
+test('completing a set starts a persisted rest timer, which can be extended and skipped', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  const before = Date.now();
+  await h.click({ check: '0:1' });
+  const saved = (await h.local.get('state', 'draft:a')).value;
+  assert.equal(saved.items[0].sets[1].done, true);
+  const timer = saved.items[0].restTimer;
+  assert.equal(timer.afterSetId, saved.items[0].sets[1].id);
+  assert.equal(timer.endsAt - timer.startedAt, 60000);
+  assert.ok(timer.startedAt >= before);
+  await h.ui.resumeWorkout('a');
+  assert.equal(h.ui.state().active.items[0].restTimer.endsAt, timer.endsAt);
+  await h.click({ restExtend: saved.items[0].id });
+  assert.equal((await h.local.get('state', 'draft:a')).value.items[0].restTimer.endsAt, timer.endsAt + 30000);
+  await h.click({ restSkip: saved.items[0].id });
+  assert.equal((await h.local.get('state', 'draft:a')).value.items[0].restTimer, null);
+  assert.equal(h.ui.state().active.items[0].sets[1].done, true);
+});
+
+test('undoing completion cancels its timer and finishing does not retain live timers', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  await h.click({ check: '0:1' });
+  await h.click({ check: '0:1' });
+  assert.equal(h.ui.state().active.items[0].restTimer, null);
+  await h.click({ check: '0:1' });
+  await h.click({ finish: '' });
+  assert.equal((await h.local.get('workouts', 'a')).items[0].restTimer, null);
+});
+
+test('timer expiry unlocks only its exercise without rerendering or stealing focus', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  await h.click({ check: '0:1' });
+  const item = h.ui.state().active.items[0];
+  let removed = false, focused = false;
+  const content = { inert: true, removeAttribute(name) { assert.equal(name, 'aria-hidden'); } };
+  const card = { querySelector(selector) { return selector === '.exercise-content' ? content : { focus() { focused = true; } }; } };
+  const overlay = { dataset: { restOverlay: item.id }, contains: () => false, closest: () => card, remove() { removed = true; } };
+  item.restTimer = { ...item.restTimer, startedAt: Date.now() - 61000, endsAt: Date.now() - 1000 };
+  h.overlays([overlay]);
+  h.ui.updateRestTimers();
+  assert.equal(removed, true);
+  assert.equal(content.inert, false);
+  assert.equal(focused, false);
+  assert.equal(item.sets[1].done, true);
 });
