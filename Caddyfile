@@ -1,0 +1,7 @@
+:8080 {
+    root * /srv
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy no-referrer
+    header Cache-Control no-cache
+    file_server
+}

@@ -1,0 +1,7 @@
+fitness.lifeofsems.com {
+    reverse_proxy fitness:8080
+}
+
+sync.lifeofsems.com {
+    reverse_proxy vault-sync:8080
+}

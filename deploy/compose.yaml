@@ -1,0 +1,25 @@
+name: ramo-fitness
+services:
+  fitness:
+    image: "ramo-fitness:${FITNESS_IMAGE_TAG:?Set FITNESS_IMAGE_TAG}"
+    restart: unless-stopped
+    networks:
+      default: {}
+      proxy:
+        aliases:
+          - fitness
+    ports:
+      - "127.0.0.1:${FITNESS_PORT:-8081}:8080"
+    read_only: true
+    tmpfs:
+      - /data
+      - /config
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  proxy:
+    external: true
+    name: lifeofsems_proxy

@@ -1,0 +1,11 @@
+lift-data/
+*.test
+
+.env
+.env.*
+!.env.example
+!.env.compose.example
+
+# Personal workout export
+strong_workouts.csv
+relay-data/

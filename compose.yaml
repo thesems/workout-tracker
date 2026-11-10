@@ -1,0 +1,15 @@
+name: ramo-fitness
+services:
+  fitness:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FITNESS_PORT:-8081}:8080"
+    read_only: true
+    tmpfs:
+      - /data
+      - /config
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

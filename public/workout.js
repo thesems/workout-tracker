@@ -1,0 +1,91 @@
+// Strong imports and custom exercises share these names, including older spellings.
+export function isDistanceExercise(name) {
+  return /\b(?:treadmill|threadmill)\b/i.test(name) ||
+    /\b(?:cycle|cycling|bicycle|bike)\b.*\b(?:indoor|stationary)\b|\b(?:indoor|stationary)\b.*\b(?:cycle|cycling|bicycle|bike)\b/i.test(name);
+}
+
+export function newSet(name, previous) {
+  const fields = isDistanceExercise(name) ? ['distanceKm', 'seconds'] : ['kg', 'reps'];
+  return Object.fromEntries([...fields.map(key => [key, previous?.[key] ?? null]), ['done', false]]);
+}
+
+// Pointer events support mouse, touch and pen with the same drag interaction.
+export function enableExerciseReordering(root, { move, cancel }) {
+  let drag;
+  function begin() {
+    if (!drag || drag.started || !drag.card.isConnected) return;
+    const { card } = drag, rect = card.getBoundingClientRect();
+    drag.started = true;
+    drag.offset = drag.y - rect.top;
+    drag.placeholder = document.createElement('div');
+    drag.placeholder.className = 'exercise-placeholder';
+    drag.placeholder.style.height = `${rect.height}px`;
+    card.before(drag.placeholder);
+    card.style.width = `${rect.width}px`;
+    card.style.left = `${rect.left}px`;
+    card.classList.add('dragging');
+    document.body.classList.add('reordering');
+    position();
+    drag.frame = requestAnimationFrame(tick);
+  }
+  function position() {
+    if (!drag?.started) return;
+    drag.card.style.top = `${drag.y - drag.offset}px`;
+    const cards = [...root.querySelectorAll('[data-exercise-index]')].filter(card => card !== drag.card);
+    const next = cards.find(card => drag.y < card.getBoundingClientRect().top + card.getBoundingClientRect().height / 2);
+    if (next) next.before(drag.placeholder);
+    else if (cards.length) cards.at(-1).after(drag.placeholder);
+  }
+  function tick() {
+    if (!drag?.started) return;
+    if (!drag.card.isConnected) { end(true); return; }
+    const edge = 90, bottom = window.innerHeight - 90;
+    const speed = drag.y < edge ? -Math.min(18, (edge - drag.y) / 4) : drag.y > bottom ? Math.min(18, (drag.y - bottom) / 4) : 0;
+    if (speed) { window.scrollBy(0, speed); position(); }
+    drag.frame = requestAnimationFrame(tick);
+  }
+  function end(aborted = false) {
+    if (!drag) return;
+    const current = drag;
+    drag = null;
+    clearTimeout(current.timer);
+    cancelAnimationFrame(current.frame);
+    if (!current.started) return;
+    const to = [...root.querySelectorAll('[data-exercise-index],.exercise-placeholder')].filter(node => node !== current.card).indexOf(current.placeholder);
+    current.placeholder.remove();
+    current.card.classList.remove('dragging');
+    current.card.style.removeProperty('width');
+    current.card.style.removeProperty('left');
+    current.card.style.removeProperty('top');
+    document.body.classList.remove('reordering');
+    if (aborted) cancel();
+    else move(current.from, to);
+  }
+  root.addEventListener('pointerdown', event => {
+    const handle = event.target.closest('[data-drag-exercise]');
+    if (!handle || !event.isPrimary || event.button !== 0 || drag) return;
+    const card = handle.closest('[data-exercise-index]');
+    drag = { card, from: Number(handle.dataset.dragExercise), pointerId: event.pointerId, y: event.clientY, startY: event.clientY };
+    handle.setPointerCapture(event.pointerId);
+    drag.timer = setTimeout(begin, 250);
+  });
+  root.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag.y = event.clientY;
+    if (Math.abs(drag.y - drag.startY) > 8) begin();
+    if (drag.started) { event.preventDefault(); position(); }
+  });
+  root.addEventListener('pointerup', event => { if (drag?.pointerId === event.pointerId) end(); });
+  root.addEventListener('pointercancel', event => { if (drag?.pointerId === event.pointerId) end(true); });
+  root.addEventListener('lostpointercapture', () => end(true));
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && drag) { end(true); return; }
+    const handle = event.target.closest('[data-drag-exercise]');
+    if (!handle || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const from = Number(handle.dataset.dragExercise), to = from + (event.key === 'ArrowUp' ? -1 : 1);
+    if (to < 0 || to >= root.querySelectorAll('[data-exercise-index]').length) return;
+    move(from, to);
+    root.querySelector(`[data-drag-exercise="${to}"]`)?.focus();
+  });
+}
