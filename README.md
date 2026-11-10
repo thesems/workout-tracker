@@ -26,6 +26,10 @@ Tap an exercise name (or **Last sets**) during a workout to view its last three 
 
 Completing a set automatically starts **60 seconds of rest** across that exercise’s card. The countdown and progress fill leave other exercises available. **Skip rest** unlocks the card immediately; **+30 seconds** extends the current rest and can be used repeatedly. Timers use saved deadlines, so reloading or returning from the background preserves the remaining time. At zero, the overlay clears automatically. Unchecking the set cancels its timer; finished workouts do not retain live timers.
 
+**Rest alerts** (in the live workout header or Settings) plays a short chime at expiry and vibrates on supported devices. Tap **Enable notifications** to allow system notifications on this device, or **Test alert** to check playback. Sound and notification choices are device-local. Alerts are checked even when viewing another page or a different draft, and delivered timer IDs are remembered to avoid repeats after reloads. Skipping a timer does not alert.
+
+Keep the app open for timely alerts. Browsers can throttle or suspend timers when backgrounded or locked, so alerts may be delayed or missed; closing the app does not schedule a wake-up notification. Recent overdue timers can alert on return, while timers more than five minutes overdue stay silent. There is no push server or server-side notification scheduling. On iPhone/iPad, [notification permission requires opening the installed Home Screen app](https://webkit.org/blog/13878/). Sound, vibration and notification delivery also depend on browser support and device settings; see [browser timer limitations](https://developer.mozilla.org/en-US/docs/Web/API/Window/setTimeout#timeouts_in_inactive_tabs).
+
 **Archive** hides an exercise from the Add picker while retaining its name and existing routines and logs. **Restore** makes it selectable again. New workout items and Strong imports also preserve the exercise name in the log.
 
 Removing the last set offers **Undo**, including after a reload or switching drafts. Undo restores the most recently removed set with its values and completion status. Finishing with unchecked sets asks for confirmation; unchecked sets remain in the saved record but are excluded from completed-set history and counts.
@@ -180,6 +184,8 @@ tests/
   strong.test.js          CSV parsing, dates, units and additive import
   workout.test.js         Measurement types, validation and duration formatting
   rest.test.js            Rest countdown deadlines, extensions and expiry
+  rest-alerts.test.js     Sound, permissions, notification delivery and deduplication
+  notification-worker.test.js  Notification tap handling
   history.test.js         Previous-session selection and recorded measurement columns
   workout-ui.test.js      Draft switching, archive/restore, undo and finish checks
   browser.mjs             Chromium integration and fault tests

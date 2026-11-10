@@ -6,6 +6,7 @@ import { normalize } from '../public/events.js';
 import * as workout from '../public/workout.js';
 import * as rest from '../public/rest.js';
 import * as history from '../public/history.js';
+import { createRestAlerts } from '../public/rest-alerts.js';
 
 // Run the actual page handlers with disposable storage and a minimal DOM.
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -24,7 +25,7 @@ function harness(rows = {}) {
   let invalid = null, confirmed = false, overlays = [];
   const document = { getElementById: node, querySelector: () => invalid, querySelectorAll: () => overlays, addEventListener: (type, handler) => { handlers[type] = handler; } };
   const source = script.slice(0, script.indexOf('init().catch')) + `globalThis.ui={reload,chooseDraft,persistDraft,resumeWorkout,renderHistory,showModal,exerciseChoices,updateRestTimers,state:()=>({active,drafts})};})();`;
-  const context = vm.createContext({ ...workout, ...rest, ...history, enableExerciseReordering() {}, local, normalize, document, crypto, structuredClone, console,
+  const context = vm.createContext({ ...workout, ...rest, ...history, createRestAlerts:()=>createRestAlerts({}), garminPanel:()=>'', syncPanel:()=>'', strongPanel:()=>'', enableExerciseReordering() {}, local, normalize, document, crypto, structuredClone, console,
     setInterval: () => 1, setTimeout: () => 1, clearTimeout() {}, confirm: message => { confirmations.push(message); return confirmed; },
   });
   vm.runInContext(source, context);
@@ -199,4 +200,19 @@ test('exercise history gives a clear empty state and historic details use set ta
   assert.match(rendered, /scope="col">REPS/);
   assert.match(rendered, /aria-expanded="false"/);
   assert.doesNotMatch(rendered, /Keep this/);
+});
+
+test('rest completion alerts away from the workout even without a visible exercise overlay', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  await h.click({ check: '0:1' });
+  const timer = h.ui.state().active.items[0].restTimer;
+  timer.startedAt = Date.now() - 61000;
+  timer.endsAt = Date.now() - 1000;
+  await h.click({ nav: 'more' });
+  h.ui.updateRestTimers();
+  assert.match(h.nodes.get('toast').innerHTML, /Rest complete/);
+  h.nodes.get('toast').innerHTML = '';
+  h.ui.updateRestTimers();
+  assert.equal(h.nodes.get('toast').innerHTML, '');
 });
