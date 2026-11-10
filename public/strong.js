@@ -1,4 +1,5 @@
 import * as storage from './storage.js';
+import { exerciseType } from './workout.js';
 
 const required = ['Date', 'Workout Name', 'Duration', 'Exercise Name', 'Set Order', 'Weight', 'Reps', 'Distance', 'Seconds', 'Notes', 'Workout Notes', 'RPE'];
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -66,7 +67,7 @@ export async function parseStrong(text, { weightUnit = 'kg', distanceUnit = 'km'
     const name = r['Exercise Name'].trim(), title = r['Workout Name'].trim();
     if (!name || !title) throw new Error(`Missing workout or exercise name on CSV row ${line}.`);
     const key = nameKey(name);
-    if (!exercises.has(key)) exercises.set(key, { id: 'strong-exercise:' + await digest(key), name });
+    if (!exercises.has(key)) exercises.set(key, { id: 'strong-exercise:' + await digest(key), name, measurementType: exerciseType(name) });
     const workoutKey = JSON.stringify([r.Date, title]);
     if (!sessions.has(workoutKey)) {
       const id = 'strong:' + await digest(workoutKey), startedAt = strongDate(r.Date, timeZone);
@@ -80,7 +81,7 @@ export async function parseStrong(text, { weightUnit = 'kg', distanceUnit = 'km'
     let item = workout.items.at(-1);
     const exerciseId = exercises.get(key).id;
     if (!item || item.exerciseId !== exerciseId || (!rest && item.sets.length && order <= item.sets.at(-1).order)) {
-      item = { id: workout.id + ':item:' + workout.items.length, exerciseId, sets: [], rests: [] };
+      item = { id: workout.id + ':item:' + workout.items.length, exerciseId, exerciseName: name, measurementType: exerciseType(name), sets: [], rests: [] };
       workout.items.push(item);
     }
     const elapsed = numeric(r.Seconds, 'seconds', line);

@@ -60,3 +60,11 @@ test('Malformed Strong records cannot partially commit an import', async () => {
   await assert.rejects(parseStrong('not,strong\n1,2'));
   assert.equal(local.batches,0);
 });
+
+test('Strong imports preserve exercise names and measurement types in workout items', async () => {
+  const cycling = [...row]; cycling[3] = 'Cycling (Indoor)'; cycling[5] = '0'; cycling[6] = '0'; cycling[7] = '5.25'; cycling[8] = '1230';
+  const parsed = await parseStrong(csv([cycling]));
+  assert.equal(parsed.exercises[0].measurementType, 'distance-time');
+  assert.equal(parsed.workouts[0].items[0].exerciseName, 'Cycling (Indoor)');
+  assert.equal(parsed.workouts[0].items[0].measurementType, 'distance-time');
+});

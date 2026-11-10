@@ -4,13 +4,39 @@ export function isDistanceExercise(name) {
     /\b(?:cycle|cycling|bicycle|bike)\b.*\b(?:indoor|stationary)\b|\b(?:indoor|stationary)\b.*\b(?:cycle|cycling|bicycle|bike)\b/i.test(name);
 }
 
-export function newSet(name, previous) {
-  const fields = isDistanceExercise(name) ? ['distanceKm', 'seconds'] : ['kg', 'reps'];
+export function exerciseType(exercise) {
+  if (exercise && typeof exercise === 'object' && ['strength', 'distance-time'].includes(exercise.measurementType)) return exercise.measurementType;
+  return isDistanceExercise(typeof exercise === 'string' ? exercise : exercise?.name || '') ? 'distance-time' : 'strength';
+}
+
+export function parseSetInput(raw, key) {
+  if (!['kg', 'reps', 'distanceKm', 'seconds'].includes(key)) throw new Error('Unknown measurement');
+  if (raw === '') return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) throw new Error('Enter a number of zero or more.');
+  if (key === 'reps' && !Number.isSafeInteger(value)) throw new Error('Enter a whole number of repetitions.');
+  const stored = key === 'seconds' ? value * 60 : value;
+  if (!Number.isFinite(stored)) throw new Error('This number is too large.');
+  return stored;
+}
+
+export function formatSeconds(value) {
+  if (!Number.isFinite(value) || value < 0) return '—';
+  const seconds = Number(value.toFixed(2)), hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60), rest = Number((seconds % 60).toFixed(2));
+  return [hours ? `${hours} hr` : '', minutes ? `${minutes} min` : '', rest || !hours && !minutes ? `${rest} sec` : ''].filter(Boolean).join(' ');
+}
+
+export function unfinishedSets(workout) {
+  return workout.items.reduce((count, item) => count + item.sets.filter(set => !set.done).length, 0);
+}
+
+export function newSet(exercise, previous) {
+  const fields = exerciseType(exercise) === 'distance-time' ? ['distanceKm', 'seconds'] : ['kg', 'reps'];
   return Object.fromEntries([...fields.map(key => [key, previous?.[key] ?? null]), ['done', false]]);
 }
 
 // Pointer events support mouse, touch and pen with the same drag interaction.
-export function enableExerciseReordering(root, { move, cancel }) {
+export function enableExerciseReordering(root, { move, cancel, canStart = () => true }) {
   let drag;
   function begin() {
     if (!drag || drag.started || !drag.card.isConnected) return;
@@ -63,7 +89,7 @@ export function enableExerciseReordering(root, { move, cancel }) {
   }
   root.addEventListener('pointerdown', event => {
     const handle = event.target.closest('[data-drag-exercise]');
-    if (!handle || !event.isPrimary || event.button !== 0 || drag) return;
+    if (!handle || !event.isPrimary || event.button !== 0 || drag || !canStart()) return;
     const card = handle.closest('[data-exercise-index]');
     drag = { card, from: Number(handle.dataset.dragExercise), pointerId: event.pointerId, y: event.clientY, startY: event.clientY };
     handle.setPointerCapture(event.pointerId);
@@ -82,6 +108,7 @@ export function enableExerciseReordering(root, { move, cancel }) {
     if (event.key === 'Escape' && drag) { end(true); return; }
     const handle = event.target.closest('[data-drag-exercise]');
     if (!handle || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (!canStart()) { event.preventDefault(); return; }
     event.preventDefault();
     const from = Number(handle.dataset.dragExercise), to = from + (event.key === 'ArrowUp' ? -1 : 1);
     if (to < 0 || to >= root.querySelectorAll('[data-exercise-index]').length) return;

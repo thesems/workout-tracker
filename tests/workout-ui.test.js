@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+import { normalize } from '../public/events.js';
+import * as workout from '../public/workout.js';
+
+// Run the actual page handlers with disposable storage and a minimal DOM.
+const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+const script = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*;\n/gm, '');
+function harness(rows = {}) {
+  const stores = Object.fromEntries(['state', 'exercises', 'templates', 'workouts'].map(store => [store, new Map((rows[store] || []).map(row => [row.id, structuredClone(row)]))]));
+  const nodes = new Map(), handlers = {}, confirmations = [];
+  const node = id => { if (!nodes.has(id)) nodes.set(id, { innerHTML: '', textContent: '' }); return nodes.get(id); };
+  const local = {
+    all: async store => structuredClone([...stores[store].values()]),
+    get: async (store, id) => structuredClone(stores[store].get(id)),
+    put: async (store, value) => stores[store].set(value.id, structuredClone(value)),
+    del: async (store, id) => stores[store].delete(id),
+    batch: async changes => { for (const change of changes) { if (change.value) await local.put(change.store, change.value); else await local.del(change.store, change.id); } },
+  };
+  let invalid = null, confirmed = false;
+  const document = { getElementById: node, querySelector: () => invalid, addEventListener: (type, handler) => { handlers[type] = handler; } };
+  const source = script.slice(0, script.indexOf('init().catch')) + `globalThis.ui={reload,chooseDraft,persistDraft,resumeWorkout,renderHistory,showModal,exerciseChoices,state:()=>({active,drafts})};})();`;
+  const context = vm.createContext({ ...workout, enableExerciseReordering() {}, local, normalize, document, crypto, structuredClone, console,
+    setTimeout: () => 1, clearTimeout() {}, confirm: message => { confirmations.push(message); return confirmed; },
+  });
+  vm.runInContext(source, context);
+  return { ui: context.ui, local, stores, confirmations,
+    confirm(value) { confirmed = value; },
+    click: async dataset => handlers.click({ target: { matches: () => false, closest: () => ({ dataset }) } }),
+    async input(raw, key) {
+      const attrs = new Map();
+      const input = { value: raw, dataset: { setInput: `0:0:${key}` }, validity: { badInput: false }, matches: selector => selector === '[data-set-input]',
+        setCustomValidity(message) { this.error = message; }, setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key), focus() {}, reportValidity() {} };
+      handlers.input({ target: input });
+      invalid = attrs.has('aria-invalid') ? input : null;
+      await context.ui.persistDraft();
+      return input;
+    },
+  };
+}
+const exercise = { id: 'bike', name: 'Cycling (Indoor)' };
+const draft = id => normalize({ id, name: id, startedAt: '2026-11-10', items: [{ exerciseId: 'bike', sets: [{ kg: 50, reps: 10, done: true }, { kg: 60, reps: 12, done: false, notes: 'Keep this', rpe: 8 }] }] });
+const row = value => ({ id: 'draft:' + value.id, value });
+
+test('draft edits refresh the cache and resuming reads the latest saved draft', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a')), row(draft('b'))] });
+  await h.ui.resumeWorkout('a');
+  await h.input('75', 'kg');
+  assert.equal(h.ui.state().drafts.find(d => d.id === 'a').items[0].sets[0].kg, 75);
+  await h.ui.resumeWorkout('b');
+  const saved = await h.local.get('state', 'draft:a'); saved.value.items[0].sets[0].kg = 90;
+  await h.local.put('state', saved);
+  await h.ui.resumeWorkout('a');
+  assert.equal(h.ui.state().active.items[0].sets[0].kg, 90);
+});
+
+test('invalid repetitions do not overwrite the saved value or allow completing a set', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  const input = await h.input('2.5', 'reps');
+  assert.match(input.error, /whole number/);
+  assert.equal((await h.local.get('state', 'draft:a')).value.items[0].sets[0].reps, 10);
+  await h.click({ check: '0:0' });
+  assert.equal(h.ui.state().active.items[0].sets[0].done, true);
+  await h.input('15', 'reps');
+  assert.equal((await h.local.get('state', 'draft:a')).value.items[0].sets[0].reps, 15);
+});
+
+test('set removal can be undone after reloading with the original ID, values and notes', async () => {
+  const original = draft('a'), removed = original.items[0].sets[1];
+  const h = harness({ exercises: [exercise], state: [row(original)] });
+  await h.ui.resumeWorkout('a');
+  await h.click({ removeSet: '0' });
+  assert.equal(h.ui.state().active.items[0].sets.length, 1);
+  await h.ui.resumeWorkout('a');
+  await h.click({ undoSet: '' });
+  assert.deepEqual(h.ui.state().active.items[0].sets[1], removed);
+  assert.equal((await h.local.get('state', 'draft:a')).value.removedSet, null);
+});
+
+test('archiving hides exercises from selection while preserving old workout names', async () => {
+  const h = harness({ exercises: [exercise], workouts: [{ ...draft('done'), endedAt: '2026-11-10' }] });
+  await h.ui.reload();
+  await h.click({ archiveExercise: 'bike' });
+  assert.equal((await h.local.get('exercises', 'bike')).archived, true);
+  assert.match(h.ui.renderHistory(), /Cycling \(Indoor\)/);
+  h.ui.showModal('library-select');
+  assert.doesNotMatch(h.ui.exerciseChoices(), /data-pick-exercise="bike"/);
+  await h.click({ archiveExercise: 'bike' });
+  assert.match(h.ui.exerciseChoices(), /data-pick-exercise="bike"/);
+});
+
+test('finishing warns about unfinished sets and stores exercise snapshots after confirmation', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  await h.click({ finish: '' });
+  assert.match(h.confirmations[0], /1 set is not marked complete/);
+  assert.ok(await h.local.get('state', 'draft:a'));
+  assert.equal(await h.local.get('workouts', 'a'), undefined);
+  h.confirm(true); await h.click({ finish: '' });
+  const saved = await h.local.get('workouts', 'a');
+  assert.equal(saved.items[0].exerciseName, 'Cycling (Indoor)');
+  assert.equal(saved.items[0].measurementType, 'distance-time');
+  assert.equal(saved.items[0].sets.length, 2);
+  assert.equal(await h.local.get('state', 'draft:a'), undefined);
+  await h.local.del('exercises', 'bike');
+  await h.ui.reload();
+  assert.match(h.ui.renderHistory(), /Cycling \(Indoor\)/);
+});

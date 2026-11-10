@@ -16,6 +16,16 @@ Open **http://localhost:8081**. Ramo Fitness works immediately without sync. The
 
 Keep the same browser origin: `localhost` and `127.0.0.1`, different ports, and HTTP versus HTTPS each have separate browser storage.
 
+## Workout logging
+
+Home shows your last completed workout above templates. During a workout, hold and drag an exercise’s ⠿ handle to reorder it, or focus the handle and use the arrow keys. Drafts save automatically; resuming a draft reads its latest saved values.
+
+Choose **Weight and reps** or **Distance and time** when creating an exercise. Change the measurements later through **More → Exercise library → Manage → Edit**. Existing indoor cycling and treadmill names retain distance/time defaults until explicitly configured. Distance uses kilometres, time entry uses minutes, and history displays hours, minutes and seconds. Manual entries must be finite, nonnegative numbers; reps must be whole numbers. Invalid values show an inline error and must be corrected before continuing.
+
+**Archive** hides an exercise from the Add picker while retaining its name and existing routines and logs. **Restore** makes it selectable again. New workout items and Strong imports also preserve the exercise name in the log.
+
+Removing the last set offers **Undo**, including after a reload or switching drafts. Undo restores the most recently removed set with its values and completion status. Finishing with unchecked sets asks for confirmation; unchecked sets remain in the saved record but are excluded from completed-set history and counts.
+
 ## Architecture boundary — required
 
 **The server MUST remain application-agnostic.** It provides account authorization, opaque encrypted record storage, generic static hosting, and an optional authenticated HTTPS bridge. All domain models, application store names, importers, provider API clients, personal credentials, token exchange, retry rules and business logic belong in the frontend. Never add application-specific endpoints or environment credentials to the relay server.
@@ -164,6 +174,8 @@ tests/
   garmin.test.js          Activity conversion and duplicate/deletion handling
   garmin-client.test.js   Per-user credentials, token refresh and date filters
   strong.test.js          CSV parsing, dates, units and additive import
+  workout.test.js         Measurement types, validation and duration formatting
+  workout-ui.test.js      Draft switching, archive/restore, undo and finish checks
   browser.mjs             Chromium integration and fault tests
 ```
 
