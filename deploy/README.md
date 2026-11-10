@@ -2,11 +2,11 @@
 
 ## Current deployment
 
-Deployed on 2026-11-08 to the existing Hetzner host `ubuntu-4gb-nbg1-3`:
+Fitness updated on 2026-11-10 on the existing Hetzner host `ubuntu-4gb-nbg1-3`. Vault Sync remains on its 2026-11-08 release:
 
 | Component | Container | Image | Host listener |
 | --- | --- | --- | --- |
-| Fitness | `ramo-fitness-fitness-1` | `ramo-fitness:2e03513ff941` | `127.0.0.1:8081` |
+| Fitness | `ramo-fitness-fitness-1` | `ramo-fitness:96c7bde6ae3c` | `127.0.0.1:8081` |
 | Vault Sync | `vault-sync-relay-1` | `vault-sync:fbeb1852c79b` | `127.0.0.1:8080` |
 
 Both services passed HTTP and container-configuration checks. The relay enforces
@@ -95,3 +95,12 @@ The intended public endpoints are `https://fitness.lifeofsems.com` and
 The enrollment requirement and signup-feedback update was verified with Go race tests, unit tests and the full browser suite. New account creation always requires the relay owner's existing enrollment secret. The server refuses startup when that secret is unset or blank. Signup immediately displays progress or an error, including incorrect-secret errors. The existing production secret was preserved.
 
 The template modal release removes an event-propagation blocker so Add, Save, Close and other modal actions reach the application handlers. Unsaved template names and set counts are preserved while choosing or creating exercises. Browser regression tests cover template creation/editing and workout modal actions, alongside the encrypted sync/recovery suite.
+
+
+## Frontend release — 2026-11-10
+
+Deployed source commit `96c7bde6ae3c` as `ramo-fitness:96c7bde6ae3c`. This includes the home layout update, exercise reordering, cardio measurements, safer draft/input handling, archive/restore, set-removal undo, rest timers and alerts, the mobile input zoom fix, and previous-exercise/history views.
+
+All ten JavaScript test files passed. The release container passed a local smoke test; every public asset then matched its source hash both inside the production container and through public HTTPS. Fitness returned HTTP 200, private project paths returned 404, and unauthenticated relay `/events` returned 401. The fitness container retains its read-only filesystem and loopback-only published port. Vault Sync's image and start time were unchanged.
+
+The previous image `ramo-fitness:2e03513ff941` remains available. The production fitness settings were backed up as `~/apps/fitness/deploy/.env.compose.before-96c7bde6ae3c` before changing only `FITNESS_IMAGE_TAG`. Rest notifications require device permission; sound and notification delivery depend on browser/device settings, and a suspended or closed app cannot guarantee timely alerts.
