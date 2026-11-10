@@ -22,6 +22,8 @@ Home shows your last completed workout above templates. During a workout, hold a
 
 Choose **Weight and reps** or **Distance and time** when creating an exercise. Change the measurements later through **More → Exercise library → Manage → Edit**. Existing indoor cycling and treadmill names retain distance/time defaults until explicitly configured. Distance uses kilometres, time entry uses minutes, and history displays hours, minutes and seconds. Manual entries must be finite, nonnegative numbers; reps must be whole numbers. Invalid values show an inline error and must be corrected before continuing.
 
+Tap an exercise name (or **Last sets**) during a workout to view its last three completed sessions, newest first. The comparison opens without leaving the live workout or stopping rest timers. History details use exercise cards and set tables for weights/reps or distance/time, with notes, RPE and recorded rest times when available. Only completed sets appear in these views.
+
 Completing a set automatically starts **60 seconds of rest** across that exercise’s card. The countdown and progress fill leave other exercises available. **Skip rest** unlocks the card immediately; **+30 seconds** extends the current rest and can be used repeatedly. Timers use saved deadlines, so reloading or returning from the background preserves the remaining time. At zero, the overlay clears automatically. Unchecking the set cancels its timer; finished workouts do not retain live timers.
 
 **Archive** hides an exercise from the Add picker while retaining its name and existing routines and logs. **Restore** makes it selectable again. New workout items and Strong imports also preserve the exercise name in the log.
@@ -178,6 +180,7 @@ tests/
   strong.test.js          CSV parsing, dates, units and additive import
   workout.test.js         Measurement types, validation and duration formatting
   rest.test.js            Rest countdown deadlines, extensions and expiry
+  history.test.js         Previous-session selection and recorded measurement columns
   workout-ui.test.js      Draft switching, archive/restore, undo and finish checks
   browser.mjs             Chromium integration and fault tests
 ```

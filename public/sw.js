@@ -1,5 +1,5 @@
-const CACHE = 'ramo-fitness-shell-v15';
-const ASSETS = ['./', './index.html', './events.js', './workout.js', './rest.js', './storage.js', './sync-ui.js', './garmin.js', './garmin-client.js', './strong.js', './manifest.webmanifest'];
+const CACHE = 'ramo-fitness-shell-v16';
+const ASSETS = ['./', './index.html', './events.js', './workout.js', './rest.js', './history.js', './storage.js', './sync-ui.js', './garmin.js', './garmin-client.js', './strong.js', './manifest.webmanifest'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS))));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {

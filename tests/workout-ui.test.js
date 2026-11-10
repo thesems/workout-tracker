@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { normalize } from '../public/events.js';
 import * as workout from '../public/workout.js';
 import * as rest from '../public/rest.js';
+import * as history from '../public/history.js';
 
 // Run the actual page handlers with disposable storage and a minimal DOM.
 const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -23,11 +24,11 @@ function harness(rows = {}) {
   let invalid = null, confirmed = false, overlays = [];
   const document = { getElementById: node, querySelector: () => invalid, querySelectorAll: () => overlays, addEventListener: (type, handler) => { handlers[type] = handler; } };
   const source = script.slice(0, script.indexOf('init().catch')) + `globalThis.ui={reload,chooseDraft,persistDraft,resumeWorkout,renderHistory,showModal,exerciseChoices,updateRestTimers,state:()=>({active,drafts})};})();`;
-  const context = vm.createContext({ ...workout, ...rest, enableExerciseReordering() {}, local, normalize, document, crypto, structuredClone, console,
+  const context = vm.createContext({ ...workout, ...rest, ...history, enableExerciseReordering() {}, local, normalize, document, crypto, structuredClone, console,
     setInterval: () => 1, setTimeout: () => 1, clearTimeout() {}, confirm: message => { confirmations.push(message); return confirmed; },
   });
   vm.runInContext(source, context);
-  return { ui: context.ui, local, stores, confirmations,
+  return { ui: context.ui, local, stores, confirmations, nodes,
     confirm(value) { confirmed = value; },
     overlays(value) { overlays = value; },
     click: async dataset => handlers.click({ target: { matches: () => false, closest: () => ({ dataset }) } }),
@@ -159,4 +160,43 @@ test('timer expiry unlocks only its exercise without rerendering or stealing foc
   assert.equal(content.inert, false);
   assert.equal(focused, false);
   assert.equal(item.sets[1].done, true);
+});
+
+test('exercise history modal shows previous completed sets without changing the live workout', async () => {
+  const previous = { ...draft('previous'), name: 'Previous <session>', endedAt: '2026-11-09' };
+  previous.items[0].sets[0].notes = '<script>not markup</script>';
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))], workouts: [previous] });
+  await h.ui.resumeWorkout('a');
+  await h.click({ check: '0:1' });
+  assert.ok(h.ui.state().active.items[0].restTimer);
+  const before = structuredClone(h.ui.state().active);
+  await h.click({ exerciseHistory: before.items[0].id });
+  const rendered = h.nodes.get('overlay').innerHTML;
+  assert.match(rendered, /LATEST/);
+  assert.match(rendered, /Previous &lt;session&gt;/);
+  assert.match(rendered, /history-set-table/);
+  assert.match(rendered, /50/);
+  assert.doesNotMatch(rendered, />60<|Keep this/);
+  assert.match(rendered, /&lt;script&gt;not markup&lt;\/script&gt;/);
+  assert.deepEqual(h.ui.state().active, before);
+  await h.click({ closeModal: '' });
+  assert.equal(h.nodes.get('overlay').innerHTML, '');
+  assert.deepEqual(h.ui.state().active, before);
+});
+
+test('exercise history gives a clear empty state and historic details use set tables', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  await h.click({ exerciseHistory: h.ui.state().active.items[0].id });
+  assert.match(h.nodes.get('overlay').innerHTML, /No completed sets yet/);
+  const historic = { ...draft('done'), endedAt: '2026-11-09' };
+  historic.items[0].measurementType = 'strength';
+  await h.local.put('workouts', historic);
+  await h.ui.reload();
+  const rendered = h.ui.renderHistory();
+  assert.match(rendered, /history-exercise/);
+  assert.match(rendered, /scope="col">KG/);
+  assert.match(rendered, /scope="col">REPS/);
+  assert.match(rendered, /aria-expanded="false"/);
+  assert.doesNotMatch(rendered, /Keep this/);
 });
