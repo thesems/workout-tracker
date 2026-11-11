@@ -20,6 +20,8 @@ Keep the same browser origin: `localhost` and `127.0.0.1`, different ports, and 
 
 Home shows your last completed workout above templates. During a workout, hold and drag an exercise’s ⠿ handle to reorder it, or focus the handle and use the arrow keys. Drafts save automatically; resuming a draft reads its latest saved values.
 
+Starting a template prefills each exercise from its most recent completed session, even in a different template. Completed sets supply weight/reps or distance/time in order; extra template sets repeat the last completed set’s values. Exercises without history stay blank, and all new sets start unchecked.
+
 Choose **Weight and reps** or **Distance and time** when creating an exercise. Change the measurements later through **More → Exercise library → Manage → Edit**. Existing indoor cycling and treadmill names retain distance/time defaults until explicitly configured. Distance uses kilometres, time entry uses minutes, and history displays hours, minutes and seconds. Manual entries must be finite, nonnegative numbers; reps must be whole numbers. Invalid values show an inline error and must be corrected before continuing.
 
 Tap an exercise name (or **Last sets**) during a workout to view its last three completed sessions, newest first. The comparison opens without leaving the live workout or stopping rest timers. History details use exercise cards and set tables for weights/reps or distance/time, with notes, RPE and recorded rest times when available. Only completed sets appear in these views.

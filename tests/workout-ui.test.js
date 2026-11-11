@@ -216,3 +216,40 @@ test('rest completion alerts away from the workout even without a visible exerci
   h.ui.updateRestTimers();
   assert.equal(h.nodes.get('toast').innerHTML, '');
 });
+
+test('template starts prefill each exercise from its latest completed session and persist fresh sets', async () => {
+  const rowExercise = { id: 'row', name: 'Single-arm Cable Row', measurementType: 'strength' };
+  const exercises = [rowExercise, exercise, { id: 'new', name: 'New exercise' }];
+  const templates = [{ id: 'template', name: 'Workout A', items: [{ exerciseId: 'row', setCount: 3 }, { exerciseId: 'bike', setCount: 1 }, { exerciseId: 'new', setCount: 2 }] }];
+  const session = (id, endedAt, items) => ({ id, name: id, endedAt, items });
+  const workouts = [
+    session('older', '2026-11-01', [{ exerciseId: 'row', sets: [{ kg: 10, reps: 8, done: true }] }]),
+    session('latest-row', '2026-11-09', [{ exerciseId: 'row', sets: [
+      { id: 'old-1', kg: 30, reps: 12, done: true, notes: 'Old note', rpe: 8 },
+      { kg: 99, reps: 99, done: false },
+      { id: 'old-2', kg: 35, reps: 10, done: true },
+    ] }]),
+    session('latest-bike', '2026-11-10', [{ exerciseId: 'bike', sets: [{ distanceKm: 5, seconds: 1200, done: true }, { distanceKm: 6, seconds: 1500, done: true }] }]),
+    session('unfinished-sets', '2026-11-11', [{ exerciseId: 'row', sets: [{ kg: 100, reps: 1, done: false }] }]),
+    session('similar-name', '2026-11-11', [{ exerciseId: 'other-row', exerciseName: rowExercise.name, sets: [{ kg: 200, reps: 1, done: true }] }]),
+    session('draft', null, [{ exerciseId: 'row', sets: [{ kg: 300, reps: 1, done: true }] }]),
+  ];
+  const h = harness({ exercises, templates, workouts });
+  await h.ui.reload();
+  // History can change after the page was loaded; starting reads current storage.
+  await h.local.put('workouts', session('fresh-row', '2026-11-10', workouts[1].items));
+  await h.click({ start: 'template' });
+  const active = h.ui.state().active;
+  const values = active.items[0].sets.map(({ kg, reps, done }) => ({ kg, reps, done }));
+  assert.deepEqual(values, [{ kg: 30, reps: 12, done: false }, { kg: 35, reps: 10, done: false }, { kg: 35, reps: 10, done: false }]);
+  assert.equal(new Set(active.items.flatMap(item => item.sets.map(set => set.id))).size, 6);
+  for (const set of active.items[0].sets) {
+    assert.ok(!['old-1', 'old-2'].includes(set.id));
+    assert.ok(!set.notes);
+    assert.ok(set.rpe == null);
+  }
+  assert.deepEqual(active.items[1].sets.map(({ distanceKm, seconds, done }) => ({ distanceKm, seconds, done })), [{ distanceKm: 5, seconds: 1200, done: false }]);
+  assert.deepEqual(active.items[2].sets.map(({ kg, reps, done }) => ({ kg, reps, done })), [{ kg: null, reps: null, done: false }, { kg: null, reps: null, done: false }]);
+  assert.deepEqual((await h.local.get('state', 'draft:' + active.id)).value, active);
+  assert.equal((await h.local.get('workouts', 'latest-row')).items[0].sets[0].done, true);
+});
