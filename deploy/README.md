@@ -2,11 +2,11 @@
 
 ## Current deployment
 
-Fitness updated on 2026-11-10 on the existing Hetzner host `ubuntu-4gb-nbg1-3`. Vault Sync remains on its 2026-11-08 release:
+Fitness updated on 2026-11-11 on the existing Hetzner host `ubuntu-4gb-nbg1-3`. Vault Sync remains on its 2026-11-08 release:
 
 | Component | Container | Image | Host listener |
 | --- | --- | --- | --- |
-| Fitness | `ramo-fitness-fitness-1` | `ramo-fitness:96c7bde6ae3c` | `127.0.0.1:8081` |
+| Fitness | `ramo-fitness-fitness-1` | `ramo-fitness:e07139492364` | `127.0.0.1:8081` |
 | Vault Sync | `vault-sync-relay-1` | `vault-sync:fbeb1852c79b` | `127.0.0.1:8080` |
 
 Both services passed HTTP and container-configuration checks. The relay enforces
@@ -104,3 +104,9 @@ Deployed source commit `96c7bde6ae3c` as `ramo-fitness:96c7bde6ae3c`. This inclu
 All ten JavaScript test files passed. The release container passed a local smoke test; every public asset then matched its source hash both inside the production container and through public HTTPS. Fitness returned HTTP 200, private project paths returned 404, and unauthenticated relay `/events` returned 401. The fitness container retains its read-only filesystem and loopback-only published port. Vault Sync's image and start time were unchanged.
 
 The previous image `ramo-fitness:2e03513ff941` remains available. The production fitness settings were backed up as `~/apps/fitness/deploy/.env.compose.before-96c7bde6ae3c` before changing only `FITNESS_IMAGE_TAG`. Rest notifications require device permission; sound and notification delivery depend on browser/device settings, and a suspended or closed app cannot guarantee timely alerts.
+
+## App icon release — 2026-11-11
+
+Deployed source commit `e07139492364` as `ramo-fitness:e07139492364`, adding the Ramo Fitness icon, favicon, Apple touch icon, manifest icons and offline caching. All ten JavaScript test files passed. The live HTML, manifest, service worker and four consumed icon files matched local source hashes over public HTTPS. Fitness returned 200, private project paths returned 404, and unauthenticated relay `/events` returned 401. The fitness container retains its read-only filesystem and loopback-only published port; Vault Sync's image and start time were unchanged.
+
+The previous image `ramo-fitness:96c7bde6ae3c` remains available. Production settings were backed up as `~/apps/fitness/deploy/.env.compose.before-e07139492364` before changing only `FITNESS_IMAGE_TAG`.
