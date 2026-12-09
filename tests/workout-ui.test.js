@@ -33,9 +33,9 @@ function harness(rows = {}) {
     confirm(value) { confirmed = value; },
     overlays(value) { overlays = value; },
     click: async dataset => handlers.click({ target: { matches: () => false, closest: () => ({ dataset }) } }),
-    async input(raw, key) {
+    async input(raw, key, index = 0) {
       const attrs = new Map();
-      const input = { value: raw, dataset: { setInput: `0:0:${key}` }, validity: { badInput: false }, matches: selector => selector === '[data-set-input]',
+      const input = { value: raw, dataset: { setInput: `0:${index}:${key}` }, validity: { badInput: false }, matches: selector => selector === '[data-set-input]',
         setCustomValidity(message) { this.error = message; }, setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key), focus() {}, reportValidity() {} };
       handlers.input({ target: input });
       invalid = attrs.has('aria-invalid') ? input : null;
@@ -252,4 +252,66 @@ test('template starts prefill each exercise from its latest completed session an
   assert.deepEqual(active.items[2].sets.map(({ kg, reps, done }) => ({ kg, reps, done })), [{ kg: null, reps: null, done: false }, { kg: null, reps: null, done: false }]);
   assert.deepEqual((await h.local.get('state', 'draft:' + active.id)).value, active);
   assert.equal((await h.local.get('workouts', 'latest-row')).items[0].sets[0].done, true);
+});
+
+
+test('decimal weight and rep edits carry both values forward without changing completed sets', async () => {
+  const original = draft('a');
+  original.items[0].sets.push({ id: 'later-done', kg: 99, reps: 3, done: true }, { id: 'later', kg: 20, reps: 8, done: false });
+  const h = harness({ exercises: [{ id: 'bike', name: 'Press', measurementType: 'strength' }], state: [row(original)] });
+  await h.ui.resumeWorkout('a');
+  await h.input('7.5', 'kg', 1);
+  await h.input('9', 'reps', 1);
+  let sets = (await h.local.get('state', 'draft:a')).value.items[0].sets;
+  assert.equal(sets[0].kg, 50);
+  assert.equal(sets[2].kg, 99);
+  assert.equal(sets[3].kg, 7.5);
+  assert.equal(sets[3].reps, 9);
+  await h.input('6,25', 'kg', 1);
+  sets = (await h.local.get('state', 'draft:a')).value.items[0].sets;
+  assert.equal(sets[3].kg, 6.25);
+});
+
+test('removed set undo expires at its persisted deadline and cannot be used after reload', async () => {
+  const h = harness({ exercises: [exercise], state: [row(draft('a'))] });
+  await h.ui.resumeWorkout('a');
+  const now = Date.now();
+  await h.click({ removeSet: '0' });
+  const deadline = h.ui.state().active.removedSet.expiresAt;
+  assert.ok(deadline >= now + 30000 && deadline <= Date.now() + 30000);
+  const saved = await h.local.get('state', 'draft:a');
+  saved.value.removedSet.expiresAt = Date.now() - 1;
+  await h.local.put('state', saved);
+  await h.ui.resumeWorkout('a');
+  assert.doesNotMatch(h.nodes.get('app').innerHTML, /data-undo-set/);
+  await h.click({ undoSet: '' });
+  assert.equal(h.ui.state().active.items[0].sets.length, 1);
+  h.ui.updateRestTimers();
+  await h.ui.persistDraft();
+  assert.equal((await h.local.get('state', 'draft:a')).value.removedSet, null);
+});
+
+test('template reordering keeps exercise settings and configured rest survives starting and resuming', async () => {
+  const h = harness({ exercises: [exercise, { id: 'press', name: 'Press' }], templates: [{ id: 't', name: 'Routine', items: [
+    { id: 'a', exerciseId: 'bike', setCount: 2, restSeconds: 0 },
+    { id: 'b', exerciseId: 'press', setCount: 4, restSeconds: 90 },
+  ] }] });
+  await h.ui.reload();
+  await h.click({ editTemplate: 't' });
+  await h.click({ templateMove: '1:-1' });
+  h.nodes.set('template-name', { value: 'Routine' });
+  await h.click({ saveTemplate: '' });
+  const saved = await h.local.get('templates', 't');
+  assert.deepEqual(saved.items.map(item => item.id), ['b', 'a']);
+  assert.equal(saved.items[0].restSeconds, 90);
+  assert.equal(saved.items[0].setCount, 4);
+  await h.click({ start: 't' });
+  const id = h.ui.state().active.id;
+  await h.ui.resumeWorkout(id);
+  await h.click({ check: '0:0' });
+  const timer = h.ui.state().active.items[0].restTimer;
+  assert.equal(timer.endsAt - timer.startedAt, 90000);
+  assert.doesNotMatch(h.nodes.get('app').innerHTML, /rest-history-link|Progress saves automatically/);
+  await h.click({ check: '1:0' });
+  assert.equal(h.ui.state().active.items[1].restTimer, null);
 });

@@ -1,6 +1,8 @@
 // Absolute deadlines keep timers accurate when the tab sleeps or is reloaded.
-export function startRest(afterSetId, now = Date.now()) {
-  return { afterSetId, startedAt: now, endsAt: now + 60000, totalSeconds: 60 };
+export function startRest(afterSetId, now = Date.now(), seconds = 60) {
+  const duration = Number.isFinite(seconds) ? Math.max(0, Math.min(3600, Math.round(seconds))) : 60;
+  if (!duration) return null;
+  return { afterSetId, startedAt: now, endsAt: now + duration * 1000, totalSeconds: duration };
 }
 
 export function restState(timer, now = Date.now()) {

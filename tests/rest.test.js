@@ -32,3 +32,11 @@ test('expired and malformed timers cannot produce an overlay', () => {
   assert.equal(restClock(90), '1:30');
   assert.equal(restClock(9), '0:09');
 });
+
+
+test('custom rest duration supports longer timers and zero disables rest', () => {
+  assert.equal(startRest('set', 1000, 90).endsAt, 91000);
+  assert.equal(startRest('set', 1000, 0), null);
+  assert.equal(startRest('set', 1000, NaN).totalSeconds, 60);
+  assert.equal(startRest('set', 1000, 99999).totalSeconds, 3600);
+});

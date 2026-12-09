@@ -12,7 +12,7 @@ export function exerciseType(exercise) {
 export function parseSetInput(raw, key) {
   if (!['kg', 'reps', 'distanceKm', 'seconds'].includes(key)) throw new Error('Unknown measurement');
   if (raw === '') return null;
-  const value = Number(raw);
+  const value = Number(key === 'kg' ? raw.replace(',', '.') : raw);
   if (!Number.isFinite(value) || value < 0) throw new Error('Enter a number of zero or more.');
   if (key === 'reps' && !Number.isSafeInteger(value)) throw new Error('Enter a whole number of repetitions.');
   const stored = key === 'seconds' ? value * 60 : value;
@@ -115,4 +115,18 @@ export function enableExerciseReordering(root, { move, cancel, canStart = () => 
     move(from, to);
     root.querySelector(`[data-drag-exercise="${to}"]`)?.focus();
   });
+}
+
+// Completed sets are history; only later uncompleted strength sets follow an edit.
+export function applySetInput(item, index, key, value) {
+  const source = item.sets[index];
+  source[key] = value;
+  const changed = [];
+  if (!['kg', 'reps'].includes(key) || value === null) return changed;
+  for (let next = index + 1; next < item.sets.length; next++) {
+    if (item.sets[next].done) continue;
+    Object.assign(item.sets[next], { kg: source.kg, reps: source.reps });
+    changed.push(next);
+  }
+  return changed;
 }
