@@ -2,11 +2,11 @@
 
 ## Current deployment
 
-Fitness updated on 2026-11-11 on the existing Hetzner host `ubuntu-4gb-nbg1-3`. Vault Sync remains on its 2026-11-08 release:
+Fitness updated on 2026-12-09 on the existing Hetzner host `ubuntu-4gb-nbg1-3`. Vault Sync remains on its 2026-11-08 release:
 
 | Component | Container | Image | Host listener |
 | --- | --- | --- | --- |
-| Fitness | `ramo-fitness-fitness-1` | `ramo-fitness:e07139492364` | `127.0.0.1:8081` |
+| Fitness | `ramo-fitness-fitness-1` | `ramo-fitness:256685f` | `127.0.0.1:8081` |
 | Vault Sync | `vault-sync-relay-1` | `vault-sync:fbeb1852c79b` | `127.0.0.1:8080` |
 
 Both services passed HTTP and container-configuration checks. The relay enforces
@@ -110,3 +110,11 @@ The previous image `ramo-fitness:2e03513ff941` remains available. The production
 Deployed source commit `e07139492364` as `ramo-fitness:e07139492364`, adding the Ramo Fitness icon, favicon, Apple touch icon, manifest icons and offline caching. All ten JavaScript test files passed. The live HTML, manifest, service worker and four consumed icon files matched local source hashes over public HTTPS. Fitness returned 200, private project paths returned 404, and unauthenticated relay `/events` returned 401. The fitness container retains its read-only filesystem and loopback-only published port; Vault Sync's image and start time were unchanged.
 
 The previous image `ramo-fitness:96c7bde6ae3c` remains available. Production settings were backed up as `~/apps/fitness/deploy/.env.compose.before-e07139492364` before changing only `FITNESS_IMAGE_TAG`.
+
+## Template and workout fixes — 2026-12-09
+
+Deployed source commit `256685f` as `ramo-fitness:256685f`. This adds template exercise reorder controls and per-exercise rest durations, fixes long mobile modal scrolling, supports decimal weights, carries weight/reps edits to later unfinished sets, expires set-removal Undo after 30 seconds, and removes the workout instruction notice and exercise name from the rest overlay. Strength feel levels and exercise explanations remain tracked for later in `TODO.md`.
+
+All ten JavaScript test files passed. Disposable Chromium checks covered small mobile viewports, long exercise picker/history dialogs, template order and rest settings, decimal propagation and the real 30-second Undo timeout. The image passed Caddy configuration validation. All 19 public assets matched local source hashes over production HTTPS; the app returned 200, private project paths returned 404, and unauthenticated relay `/events` returned 401. The fitness container retains its read-only filesystem and loopback-only port. Vault Sync's image and start time were unchanged.
+
+The previous image `ramo-fitness:e07139492364` remains available for rollback. Production fitness settings were backed up as `~/apps/fitness/deploy/.env.compose.before-256685f`; only `FITNESS_IMAGE_TAG` was changed.
